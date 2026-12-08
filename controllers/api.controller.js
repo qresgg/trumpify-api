@@ -32,11 +32,38 @@ const getAlbumData = async (req, res) => {
 }
 const getSongData = async (req, res) => {
   try {
-    const result = await Song.find({ type: { $ne: "Album" } }).sort({ created_at: -1 }).populate('features');
-    res.status(200).json(result);
+    const userId = req.user.id;
+
+    const user = await findUserById(userId);
+    const library = await findLibraryCollectionById(
+        user.library_collection
+    );
+
+    const likedSongs = new Set(
+        library.liked.songs.map(song => song._id.toString())
+    );
+
+    const result = await Song
+        .find({ type: { $ne: "Album" } })
+        .sort({ created_at: -1 })
+        .populate('features')
+        .lean();
+
+    const songs = result.map(song => ({
+      ...song,
+      is_liked: likedSongs.has(song._id.toString())
+    }));
+
+    res.status(200).json(songs);
+
   } catch (error) {
     console.log('Server error', error);
-    res.status(500).json({ error: isDev ? error.message : "Something went wrong. Please try again later." });
+
+    res.status(500).json({
+      error: isDev
+          ? error.message
+          : "Something went wrong. Please try again later."
+    });
   }
 }
 const getAlbumById = async (req, res) => {

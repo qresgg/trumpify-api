@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
+const { setServers } = require("node:dns");
 require('dotenv').config();
+setServers(['8.8.8.8', '1.1.1.1']);
 
 let isConnected = false;
 

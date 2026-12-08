@@ -38,6 +38,13 @@ const findArtistByIdNotStrict = async (artistId) => {
     }
     return artist
 };
+const findArtistByUserId = async (artistId) => {
+    const artist = await Artist.findById(userId.artist_profile);
+    if (!artist) {
+
+    }
+    return artist;
+}
 const findLibraryCollectionById = async (id) => {
     const libraryCol = await LibraryCollection.findById(id).populate('liked.songs');
     if (!libraryCol) {
@@ -86,6 +93,14 @@ const findUserByLibrary = async (query) => {
     }
     return user;
 };
+const findIsLikedSongById  = async (userId, songId) => {
+    const libColl = await findLibraryCollectionByUserId(userId);
+
+    if (!libColl) {
+        throw new Error('Collection not found');
+    }
+    return libColl.liked.songs.includes(songId);
+}
 
 module.exports = {
     findAlbumById,
@@ -99,5 +114,7 @@ module.exports = {
     findUserById,
     findUserByEmail,
     findUserByEmailExists,
-    findUserByLibrary
+    findUserByLibrary,
+    findIsLikedSongById,
+    findArtistByUserId
 };

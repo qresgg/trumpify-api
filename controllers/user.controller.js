@@ -5,7 +5,7 @@ const User = require('../models/user.model');
 const bcrypt = require('bcrypt');
 const { createPassword } = require('../services/useful.fragment');
 
-const { findAlbumById } = require('../services/search.main');
+const { findAlbumById, findIsLikedSongById, findArtistByUserId, findArtistById} = require('../services/search.main');
 const { findUserById, findUserByLibrary} = require('../services/search.main');
 const { findLibraryCollectionById, findLibraryCollectionByUserId } = require('../services/search.main');
 const { findSongById } = require('../services/search.main');
@@ -23,7 +23,7 @@ const getUserMy = async (req, res) => {
     const userId = req.user.id;
 
     const user = await findUserById(userId);
-    const artist = await findArtistByIdNotStrict(userId);
+    const artist = await findArtistById(user.artist_profile);
     const library = await findLibraryCollectionById(user.library_collection);
 
     const userData = buildUserData(user, library.liked.songs.length);
@@ -69,6 +69,19 @@ const getUserById = async (req, res) => {
     res.status(500).json({ error: isDev ? error.message : "Something went wrong. Please try again later." });
   }
 }
+const getIsLikedSongById = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const user_id = req.user.id;
+        if (!id) return res.status(400).json({ message: 'Song Id is required'});
+
+        const user = await findUserById(id);
+        const isLikedSong = await findIsLikedSongById(user_id, id);
+    } catch (error){
+        console.error('Server error:', error);
+    }
+}
+
 const getLibraryCollectionMy = async (req, res) => {
     try {
         const id = req.user.id;
@@ -347,6 +360,7 @@ module.exports = {
   getUserMy,
   getUserById,
   getLikedCollectionById,
+    getIsLikedSongById,
 
   likeSong,
   unLikeSong,

@@ -9,29 +9,25 @@ const { findAlbumById } = require("../services/search.main");
 const { verifyPassword } = require("../services/useful.fragment")
 
 const { createArtist } = require("../services/create.main");
-const {buildArtistData} = require("../utils/pattern/response.pattern");
+const {buildArtistData, buildArtistForeignData} = require("../utils/pattern/response.pattern");
 
 require('dotenv').config();
 const isDev = process.env.NODE_ENV !== 'production'
 
 const getArtistById = async (req, res) => {
-    try{
+    try {
         const { id } = req.params;
-        const user_id = req.user.id;
-        if (!id) return res.status(400).json({ message: 'Artist ID is required'});
-
-        const artist = await findArtistById(id);
-        console.log('found', artist)
-        const user = await findUserById(user_id);
-        const origin_artist = await findArtistByName(user.artist_profile);
-        const edit_permission = String(user._id) === String(origin_artist);
-
-        res.status(200).json(buildArtistData(artist, edit_permission));
-    } catch (err){
-        console.log('Server error', err);
-        res.status(500).json({ error: isDev ? error.message : "Something went wrong. Please try again later." });
+        if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid artist ID' });
+        const artist = await Artist.findById(id);
+        if (!artist) return res.status(404).json({ message: 'Artist not found' });
+        const isOwner = String(artist.user_id) === String(req.user.id);
+        const profile = isOwner ? buildArtistData(artist) : buildArtistForeignData(artist);
+        res.json({ ...profile, edit_permission: isOwner });
+    } catch (error) {
+        console.error('Server error', error);
+        res.status(500).json({ error: isDev ? error.message : 'Something went wrong. Please try again later.' });
     }
-}
+};
 
 const registerArtist = async (req, res) => {
     try {

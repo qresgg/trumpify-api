@@ -3,7 +3,12 @@ const { authenticateToken } = require('../middleware/auth.middleware');
 const { changePassword, changeEmail, changeUserName, changeArtistBio, changeArtistName } = require('../middleware/settings.middleware');
 const { upload, uploadToCloudinaryAvatar, uploadToCloudinaryArtistAvatar, uploadToCloudinaryArtistBanner } = require('../middleware/upload.middleware');
 
+const { getArtistSettings, updateArtistSettings } = require('../controllers/artistSettings.controller');
+
 const settingsRouter = express.Router();
+
+settingsRouter.get('/artist-profile', authenticateToken, getArtistSettings);
+settingsRouter.put('/artist-profile', authenticateToken, updateArtistSettings);
 
 // settingsRouter.put('/change-password', authenticateToken, changePassword)
 // settingsRouter.put('/change-email', authenticateToken, changeEmail)

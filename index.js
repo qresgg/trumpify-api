@@ -14,7 +14,7 @@ const userRouter = require('./routes/user.route');
 require('dotenv').config();
 connectDB();
 
-const PORT = process.env.PORT || 4000;
+const PORT = process.env.PORT || 8080;
 const { SECRETKEY_COOKIES, NODE_ENV, PROD_CLIENT_URL, DEV_CLIENT_URL, ANDROID_URL, DEV_ALT_URL, DEV_ALT_URL_2 } = process.env;
 const app = express();
 

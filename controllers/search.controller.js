@@ -1,104 +1,50 @@
+const Album = require('../models/album.model');
+const LibraryCollection = require('../models/libraryCollection.model');
 const User = require('../models/user.model');
-const Artist = require('../models/artist.model');
-const Song = require('../models/song.model')
-const Album = require('../models/album.model')
-const Ref = require('../models/ref.model');
-const { buildUserData, buildArtistData, buildUserForeignData, buildLikedCollection } = require('../utils/pattern/response.pattern');
+const { isValidObjectId, Types } = require('mongoose');
 const { isDev } = require('../utils/isDev');
-const {findUserById} = require("../services/search.main");
-const {findLibraryCollectionById} = require("../services/search.main");
+const { parseSearch, searchCatalog } = require('../services/catalogSearch');
 
 const search = async (req, res) => {
-  const { id } = req.params;
-
-  if (!id || id.trim() === '') {
-    return res.status(400).json({ message: "Search term is required." });
-  }
-
-  const escapeRegex = (text) => text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-  const searchTerm = new RegExp(escapeRegex(id), 'i');
-
-  try {
-    const queries = [
-      {
-        model: Artist,
-        field: 'name',
-        select: '_id name definition artist_avatar',
-        formatter: buildArtistData
-      },
-      {
-        model: Song,
-        field: 'title',
-        select: '_id title definition song_cover'
-      },
-      {
-        model: Album,
-        field: 'title',
-        select: '_id title definition cover'
-      },
-      {
-        model: User,
-        field: 'user_name',
-        select: '_id user_name definition url_avatar',
-        formatter: buildUserForeignData
-      }
-    ];
-
-    const results = await Promise.all(
-      queries.map(({ model, field, select }) =>
-        model.find({ [field]: searchTerm }).select(select)
-      )
-    );
-
-    const allResults = results.flatMap((result, index) => {
-      const formatter = queries[index].formatter;
-      return formatter
-        ? result.map((r) => formatter(r))
-        : result.map((r) => r.toObject());
-    });
-
-    const limitedResults = allResults.slice(0, 10);
-
-    res.status(200).json(limitedResults);
-  } catch (error) {
-    console.error('Search error:', error);
-    res.status(500).json({ error: isDev ? error.message : "Something went wrong. Please try again later." });
-  }
+    let options;
+    try {
+        options = parseSearch(req.query, req.params);
+    } catch (error) {
+        return res.status(400).json({ message: error.message });
+    }
+    if (!req.user?.id || !isValidObjectId(req.user.id)) {
+        return res.status(401).json({ message: 'User not authenticated' });
+    }
+    try {
+        const results = await searchCatalog(options, new Types.ObjectId(String(req.user.id)));
+        return res.status(200).json(results);
+    } catch (error) {
+        console.error('Search error:', error.message);
+        if (error.code === 50) return res.status(503).json({ message: 'Search timed out. Try a more specific query.' });
+        return res.status(500).json({ message: isDev ? error.message : 'Something went wrong. Please try again later.' });
+    }
 };
 
+// Keep the previous export for compatibility. The current API uses getAlbumById.
 const searchAlbumById = async (req, res) => {
-    const { id } = req.params;
-    if (!req.user || !req.user.id) {
-        return res.status(400).json({ message: 'User not authenticated or user ID missing' });
-    }
-    const userId = req.user.id;
-
     try {
-        const album = await Album.findById(id).populate('songs');
-        if (!album) {
-            res.status(404).json({ message: 'Album is not found'})
-        }
-        const user = await findUserById(userId);
-        const libraryCollection = await findLibraryCollectionById(user.library_collection);
-
-        const likedSongIds = new Set(
-            libraryCollection.liked.songs.map(songId => songId.toString())
-        );
-        const songsWithLike = album.songs.map(song => ({
-            ...song.toObject(),
-            is_liked: likedSongIds.has(song._id.toString()),
-        }));
-
-        res.status(200).json({
-            ...album.toObject(),
-            songs: songsWithLike,
-        })
+        const { id } = req.params;
+        if (!req.user?.id) return res.status(401).json({ message: 'User not authenticated' });
+        if (!isValidObjectId(id)) return res.status(400).json({ message: 'Invalid album ID' });
+        const album = await Album.findById(id).populate('songs').lean();
+        if (!album) return res.status(404).json({ message: 'Album is not found' });
+        const user = await User.findById(req.user.id).select('library_collection').lean();
+        const library = user?.library_collection ? await LibraryCollection.findById(user.library_collection).select('liked').lean() : null;
+        const likedSongs = new Set((library?.liked?.songs || []).map(String));
+        const likedAlbums = new Set((library?.liked?.albums || []).map(String));
+        return res.status(200).json({
+            ...album,
+            is_liked: likedAlbums.has(String(album._id)),
+            songs: (album.songs || []).filter(Boolean).map(song => ({ ...song, is_liked: likedSongs.has(String(song._id)) }))
+        });
     } catch (error) {
-        res.status(500).json({ error: isDev ? error.message : "Something went wrong. Please try again later." });
+        return res.status(500).json({ message: isDev ? error.message : 'Something went wrong. Please try again later.' });
     }
-}
+};
 
-module.exports = {
-    search,
-    searchAlbumById
-}
+module.exports = { search, searchAlbumById };
