@@ -23,7 +23,7 @@ const getUserMy = async (req, res) => {
     const userId = req.user.id;
 
     const user = await findUserById(userId);
-    const artist = await findArtistById(user.artist_profile);
+    const artist = await findArtistByIdNotStrict(user.artist_profile);
     const library = await findLibraryCollectionById(user.library_collection);
 
     const userData = buildUserData(user, library.liked.songs.length);
