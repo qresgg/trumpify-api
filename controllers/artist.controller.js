@@ -3,7 +3,8 @@ const Artist = require('../models/artist.model');
 const User = require('../models/user.model');
 const Song = require('../models/song.model');
 const Album = require('../models/album.model')
-const { findUserById } = require("../services/search.main");
+const LibraryCollection = require('../models/libraryCollection.model');
+const { findUserById, findLibraryCollectionById, findLibraryCollectionByUserId, findSongById} = require("../services/search.main");
 const { findArtistById, findArtistByName } = require("../services/search.main");
 const { findAlbumById } = require("../services/search.main");
 const { verifyPassword } = require("../services/useful.fragment")
@@ -57,34 +58,41 @@ const registerArtist = async (req, res) => {
 }
 
 const getPopularSongs = async (req, res) => {
-    try{ 
+    try {
         const { id } = req.params;
-        if (!id) return res.status(400).json({ message: 'Artist ID is required'});
+        const userId = req.user.id;
 
         const artist = await findArtistById(id);
         if (!artist) return res.status(404).json({ message: 'Artist not found' });
 
-        const songs = await Song.find({ artist: id })
-            .sort({ playback: -1, created_at: -1})
-            .limit(10);
+        const [library, result] = await Promise.all([
+            LibraryCollection.findOne({ user_id: req.user.id }).select('liked.songs').lean(),
+            Song.find({ artist: id }).sort({ playback: -1, created_at: -1 }).limit(10).lean()
+        ]);
 
-        if (!songs.length){
-            return res.status(200).json({ message: 'No songs found for this artist'})   
-        } else {
-            return res.status(200).json(songs);
-        }
+        const likedSongs = new Set((library?.liked?.songs ?? []).map(song => String(song._id ?? song)));
+        return res.status(200).json(result.map(song => ({
+            ...song,
+            artist_name: artist.artist_name,
+            is_liked: likedSongs.has(String(song._id))
+        })));
     } catch (error) {
         console.error('Error getting popular songs:', error);
-        res.status(500).json({ error: isDev ? error.message : "Something went wrong. Please try again later." });
+        return res.status(500).json({ error: isDev ? error.message : 'Something went wrong. Please try again later.' });
     }
-}
+};
 
 const getArtistReleases = async (req, res) => {
     try {
         const { id } = req.params;
+        const userId = req.user.id;
 
         const artist = await findArtistById(id);
-        if (!artist) return res.status(404).json({ message: 'Artist not found' });
+
+        const library = await findLibraryCollectionByUserId(userId);
+        const likedSongs = new Set(
+            library.liked.songs.map(song => song._id.toString())
+        );
 
         const singles = await Song.find({ artist: artist._id, type: { $ne: 'Album' } })
             .populate('features')
@@ -104,7 +112,8 @@ const getArtistReleases = async (req, res) => {
             return songs.map(song => ({
                 ...song,
                 albumTitle: album.title,
-                type: 'Album'
+                type: 'Album',
+                is_liked: likedSongs?.has(song._id.toString())
             }));
         });
 
